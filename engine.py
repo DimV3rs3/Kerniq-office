@@ -1406,8 +1406,14 @@ def _workbook_sheets(parts: dict[str, bytes]) -> list[tuple[str, str]]:
     found = []
     for sheet in workbook.findall(".//" + q(S, "sheet")):
         target = targets.get(sheet.get(q(R, "id")) or "")
-        if target and not target.startswith("xl/"):
-            target = "xl/" + target.lstrip("/")
+        if target:
+            # Rel targets are relative to the workbook part (xl/), but some
+            # writers (openpyxl) use an absolute "/xl/..." target. Normalise
+            # both to the zip member name; the old code doubled the prefix
+            # ("xl/xl/...") and every sheet lookup missed.
+            target = target.lstrip("/")
+            if not target.startswith("xl/"):
+                target = "xl/" + target
         found.append((sheet.get("name") or "Sheet", target or ""))
     return found
 

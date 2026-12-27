@@ -39,25 +39,54 @@ def test_office_discovers_and_exposes_its_tools():
 
 def test_office_reads_the_sample_documents_through_virtual_paths():
     module = _tools_module()
-    workspace = Path(__file__).resolve().parents[3] / "workspace"
+    # Hermetic fixtures: this test used to read personal files from the
+    # repo workspace, which do not exist on a fresh install or on the
+    # server. Create small documents instead.
+    import tempfile
 
-    root = str(workspace)
+    try:
+        import openpyxl
+    except ImportError:
+        openpyxl = None
 
-    class Context:
-        pass
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        workspace = root / "workspace"
+        workspace.mkdir()
 
-    Context.workspace = root
+        xlsx_path = workspace / "отчёт_проверки.xlsx"
+        if openpyxl is not None:
+            book = openpyxl.Workbook()
+            sheet = book.active
+            sheet.title = "Data"
+            sheet.append(["name", "value"])
+            sheet.append(["alpha", 1])
+            sheet.append(["beta", 2])
+            book.save(xlsx_path)
 
-    xlsx = module._safe("./workspace/Отчёт_проверки_ФОС (14).xlsx", Context(), must_exist=True)
-    docx = module._safe(
-        "./workspace/ФОС_2025_09.03.03_итцэ_О_Б1.О.09_ГиСД_Подобай.docx",
-        Context(),
-        must_exist=True,
-    )
-    engine = module._engine()
-    book = engine.read_document(xlsx)
-    assert book.get("sheets")
-    document = engine.read_document(docx)
-    assert document.get("paragraphs") or document.get("tables")
-    info = engine.inspect_document(xlsx)
-    assert "words" in info
+        docx_path = workspace / "документ.docx"
+        try:
+            import docx as python_docx
+        except ImportError:
+            python_docx = None
+        if python_docx is not None:
+            document = python_docx.Document()
+            document.add_paragraph("Отчёт проверки")
+            document.save(docx_path)
+
+        class Context:
+            pass
+
+        Context.workspace = str(workspace)
+
+        engine = module._engine()
+        if openpyxl is not None:
+            xlsx = module._safe("./workspace/отчёт_проверки.xlsx", Context(), must_exist=True)
+            book_data = engine.read_document(xlsx)
+            assert book_data.get("sheets")
+            info = engine.inspect_document(xlsx)
+            assert "words" in info
+        if python_docx is not None:
+            docx = module._safe("./workspace/документ.docx", Context(), must_exist=True)
+            document_data = engine.read_document(docx)
+            assert document_data.get("paragraphs") or document_data.get("tables")
